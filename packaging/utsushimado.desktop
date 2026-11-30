@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=UtsushiMado
+Name[ja]=うつし窓
+GenericName=Windows Migration Assistant
+GenericName[ja]=Windowsからのお引越し
+Comment=Move files, bookmarks and wallpaper from Windows to Ubuntu
+Comment[ja]=Windowsのファイル・ブックマーク・壁紙をUbuntuへ移します
+Exec=utsushimado
+Icon=utsushimado
+Terminal=false
+Categories=Utility;System;
+Keywords=Windows;migration;transfer;bookmarks;引越し;移行;
