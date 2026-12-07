@@ -79,7 +79,7 @@ class Report:
         self.save()
 
     # ---- チェック表
-    def items(self) -> list[tuple[str, bool, str, str]]:
+    def items(self, moji_ready: bool | None = None) -> list[tuple[str, bool, str, str]]:
         """(key, できたか, 見出し, くわしく) の一覧。key が "c:" で始まるものは手でチェックするもの。"""
         d = self.data
         checks = d.get("checks", {})
@@ -111,23 +111,29 @@ class Report:
         sw = d.get("software", [])
         out.append(("software", bool(sw), "代わりのソフトを入れる",
                     "入れたソフト：" + "、".join(sw) if sw else "「ソフトの代わり」タブで入れられます"))
-        out.append(("c:japanese", bool(checks.get("c:japanese")), "日本語入力を確かめる",
-                    "半角/全角キーで日本語が打てたらチェック（うまくいかないときは もじ窓）"))
+        if moji_ready is True:
+            out.append(("japanese", True, "日本語入力を確かめる", "もじ窓で確かめ済み：日本語入力が使えます"))
+        elif moji_ready is False:
+            out.append(("japanese", False, "日本語入力を確かめる",
+                        "もじ窓によると、日本語入力がまだ使えない状態です"))
+        else:
+            out.append(("c:japanese", bool(checks.get("c:japanese")), "日本語入力を確かめる",
+                        "半角/全角キーで日本語が打てたらチェック（うまくいかないときは もじ窓）"))
         out.append(("c:wifi", bool(checks.get("c:wifi")), "Wi-Fi・プリンターを確かめる",
                     "ネットにつながり、使う機器が動いたらチェック（Wi-Fi は つなぎ窓）"))
         out.append(("c:keep", bool(checks.get("c:keep")), "しばらく Windows を消さずに残しておく",
                     "移し忘れがないか、1か月ほど使ってから考えましょう"))
         return out
 
-    def progress(self) -> tuple[int, int]:
-        its = self.items()
+    def progress(self, moji_ready: bool | None = None) -> tuple[int, int]:
+        its = self.items(moji_ready)
         return sum(1 for i in its if i[1]), len(its)
 
-    def to_html(self) -> str:
-        done, total = self.progress()
+    def to_html(self, moji_ready: bool | None = None) -> str:
+        done, total = self.progress(moji_ready)
         src = self.data.get("source", {})
         rows = []
-        for _k, ok, title, detail in self.items():
+        for _k, ok, title, detail in self.items(moji_ready):
             rows.append(f"<tr><td class='m'>{'✅' if ok else '⬜'}</td><td><b>{html.escape(title)}</b>"
                         f"<br><span>{html.escape(detail)}</span></td></tr>")
         src_line = (f"移し元：{html.escape(src.get('title', ''))}／ユーザー {html.escape(src.get('user', ''))}"

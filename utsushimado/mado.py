@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -76,3 +77,30 @@ def launch(m: Mado) -> bool:
     except OSError:
         pass
     return False
+
+
+# ---------------------------------------------------------------- もじ窓との連携
+MOJI_STATUS = Path.home() / ".config" / "mojimado" / "status.json"
+MOJI_URL = GITHUB + "MojiMado"
+
+
+def moji_japanese_ready() -> bool | None:
+    """もじ窓が記録した日本語入力の状態。True=使える / False=まだ / None=分からない。"""
+    try:
+        data = json.loads(MOJI_STATUS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    v = data.get("japanese_ready") if isinstance(data, dict) else None
+    return v if isinstance(v, bool) else None
+
+
+def open_mojimado(page: str | None = None) -> bool:
+    """もじ窓を開く（page="fonts" ならフォントの画面）。入っていなければ False を返す。"""
+    exe = shutil.which("mojimado")
+    if not exe:
+        return False
+    try:
+        subprocess.Popen([exe, f"--page={page}"] if page else [exe])
+        return True
+    except OSError:
+        return False

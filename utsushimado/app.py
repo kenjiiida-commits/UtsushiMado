@@ -686,6 +686,7 @@ class MainWindow(QMainWindow):
         tb = QTextBrowser()
         tb.setHtml(guide.to_html(False))
         l.addWidget(tb, 1)
+        l.addWidget(self._moji_font_panel())
         row = QHBoxLayout()
         b = big_button("このページを保存する（USBなどへ）", primary=True)
         b.clicked.connect(self.guide_save)
@@ -1024,7 +1025,8 @@ class MainWindow(QMainWindow):
         ("シャットダウン", "右上のメニュー（電源マーク）→「電源オフ」"),
         ("右クリック →「新規作成」", "ホームの「テンプレート」フォルダにファイルを置くと、右クリックで作れるようになります"),
         ("ごみ箱", "同じく「ゴミ箱」。ファイルアプリの左側にあります"),
-        ("Word・Excel", "LibreOffice（Writer・Calc）。保存するときに「Word 形式」「Excel 形式」を選べます"),
+        ("Word・Excel", "LibreOffice（Writer・Calc）。保存するときに「Word 形式」「Excel 形式」を選べます。"
+                         "Windowsに似たフォントは もじ窓 で入れられます"),
     ]
 
     def _tab_diff(self):
@@ -1091,6 +1093,7 @@ class MainWindow(QMainWindow):
         area.setWidgetResizable(True)
         self.rep_area = area
         l.addWidget(area, 1)
+        l.addWidget(self._moji_font_panel())
         row = QHBoxLayout()
         b = big_button("レポートを保存して開く", primary=True)
         b.clicked.connect(self.report_save)
@@ -1105,10 +1108,31 @@ class MainWindow(QMainWindow):
         self.report_refresh()
         return w
 
+    def _moji_font_panel(self) -> QFrame:
+        fr = QFrame()
+        fr.setObjectName("mojiPanel")
+        fr.setStyleSheet("#mojiPanel{background:#eef5ff;border:1px solid #9cc0ee;border-radius:6px}")
+        h = QHBoxLayout(fr)
+        t = QLabel("🔤 <b>Windowsに似たフォントは、もじ窓で入れられます</b><br>"
+                   "<span style='color:#555'>Word・Excel の文書を LibreOffice で開いても、レイアウトがくずれにくくなります。</span>")
+        t.setWordWrap(True)
+        h.addWidget(t, 1)
+        b = QPushButton("もじ窓でフォントを整える")
+        b.setMinimumHeight(36)
+        b.clicked.connect(lambda: self.open_moji("fonts"))
+        h.addWidget(b)
+        return fr
+
+    def open_moji(self, page: str | None):
+        """もじ窓が入っていれば開き、なければ GitHub のページを開く。"""
+        if not mado.open_mojimado(page):
+            QDesktopServices.openUrl(QUrl(mado.MOJI_URL))
+
     def report_refresh(self):
         inner = QWidget()
         v = QVBoxLayout(inner)
-        for key, ok, title, detail in self.report.items():
+        moji = mado.moji_japanese_ready()
+        for key, ok, title, detail in self.report.items(moji):
             fr = QFrame()
             fr.setFrameShape(QFrame.StyledPanel)
             h = QHBoxLayout(fr)
@@ -1123,10 +1147,14 @@ class MainWindow(QMainWindow):
             t = QLabel(f"<b>{title}</b><br><span style='color:gray'>{detail}</span>")
             t.setWordWrap(True)
             h.addWidget(t, 1)
+            if key in ("japanese", "c:japanese") and not ok:
+                jb = QPushButton("もじ窓で日本語入力を設定する")
+                jb.clicked.connect(lambda: self.open_moji(None))
+                h.addWidget(jb)
             v.addWidget(fr)
         v.addStretch()
         self.rep_area.setWidget(inner)
-        done, total = self.report.progress()
+        done, total = self.report.progress(moji)
         self.rep_bar.setRange(0, total)
         self.rep_bar.setValue(done)
         self.rep_bar.setFormat(f"できたこと {done} / {total}")
@@ -1140,7 +1168,7 @@ class MainWindow(QMainWindow):
         dest = self._report_dest()
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(self.report.to_html(), encoding="utf-8")
+            dest.write_text(self.report.to_html(mado.moji_japanese_ready()), encoding="utf-8")
         except OSError as e:
             QMessageBox.warning(self, APP_NAME, f"保存できませんでした：{e}")
             return

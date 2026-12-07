@@ -30,7 +30,7 @@ class Alt:
 CATALOG: list[Alt] = [
     Alt("Microsoft Office（Word・Excel・PowerPoint）",
         ("microsoft office", "=winword", "=word", "=excel", "=powerpoint", "microsoft 365", "office16"),
-        "LibreOffice", "Word・Excel・PowerPoint のファイルをそのまま開いて編集できます。",
+        "LibreOffice", "Word・Excel・PowerPoint のファイルをそのまま開いて編集できます（似たフォントは もじ窓 で）。",
         "apt", "libreoffice libreoffice-l10n-ja", check="libreoffice"),
     Alt("Google Chrome", ("google/chrome", "=google chrome"),
         "Google Chrome（Linux版）", "Linux版があります。Googleのサイトから「.deb」を選んで入れてください。",

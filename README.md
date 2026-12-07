@@ -7,7 +7,7 @@ Windows 10 のサポートが終わって Ubuntu に乗り換えた人のため�
 Windowsでコピーしておいた自分のフォルダを見つけて、**読むだけ**で開き、大事なものを Ubuntu へ移します。
 元のファイルは変えません。
 
-## できること（v0.3.0）
+## できること（v0.3.1）
 
 | タブ | 内容 |
 |---|---|
@@ -22,6 +22,11 @@ Windowsでコピーしておいた自分のフォルダを見つけて、**読�
 | 🪟 引越しのあとに | 日本語入力・Wi-Fi・ソフト探しなど、引越し後に役立つ「窓シリーズ」を案内 |
 | ✅ レポート | 何をどれだけ移したか、残りのやることをチェック表に。HTML で保存できます |
 
+### もじ窓との連携
+
+- Windowsに似たフォント（BIZ UD・IPAex・Liberation・Carlito など）は、文字の係の [もじ窓](https://github.com/kenjiiida-commits/MojiMado) で入れられます。「もじ窓でフォントを整える」ボタンから開けます。
+- もじ窓が記録した日本語入力の状態（`~/.config/mojimado/status.json`）を読み、まだ使えないときは「もじ窓で日本語入力を設定する」ボタンを出します。
+
 ### USBメモリで移すには
 
 Windowsで `C:\Users\（自分の名前）` フォルダ（または ドキュメント・ピクチャ などのフォルダ）を
@@ -29,7 +34,7 @@ USBメモリにコピーし、Ubuntuにつないで「Windows・USBを探す」�
 
 ## インストール
 
-[Releases](https://github.com/kenjiiida-commits/UtsushiMado/releases) から `utsushimado_0.3.0_all.deb` をダウンロードして、ダブルクリックで入れてください。
+[Releases](https://github.com/kenjiiida-commits/UtsushiMado/releases) から `utsushimado_0.3.1_all.deb` をダウンロードして、ダブルクリックで入れてください。
 
 対応：Ubuntu 24.04 以降
 
