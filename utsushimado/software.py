@@ -8,9 +8,9 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .mado import SERIES
 from .winfind import find_ci
 
-MY_GITHUB = "https://github.com/kenjiiida-commits?tab=repositories"
 
 
 @dataclass
@@ -24,6 +24,7 @@ class Alt:
     classic: bool = False
     url: str = ""
     check: str = ""      # 入っているか調べるコマンド名（なければ pkg で調べる）
+    mado: str = ""       # 窓シリーズのキー（kind == "own" のとき）
 
 
 CATALOG: list[Alt] = [
@@ -47,7 +48,7 @@ CATALOG: list[Alt] = [
         "VLC", "Windowsと同じ VLC が使えます。", "snap", "vlc", check="vlc"),
     Alt("Windows Media Player / iTunes", ("=itunes", "=windows media player", "windows media player legacy"),
         "Rhythmbox", "音楽を一覧で管理して聞けるソフトです。", "apt", "rhythmbox", check="rhythmbox"),
-    Alt("Winamp", ("=winamp",), "PYAMP（自作）", "Winamp 風の自作MP3プレイヤーです。", "own", url=MY_GITHUB),
+    Alt("Winamp", ("=winamp",), "PYAMP（自作）", "Winamp 風の自作MP3プレイヤーです。", "own", mado="pyamp"),
     Alt("Adobe Photoshop", ("adobe photoshop", "=photoshop"),
         "GIMP", "写真の加工・レタッチができる定番ソフトです。", "apt", "gimp", check="gimp"),
     Alt("CLIP STUDIO PAINT / SAI", ("clip studio", "celsys", "=paint tool sai", "systemax"),
@@ -64,8 +65,11 @@ CATALOG: list[Alt] = [
         "OBS Studio", "配信・録画の定番。Windowsと同じものが使えます。", "apt", "obs-studio", check="obs"),
     Alt("AviUtl / PowerDirector / Filmora", ("aviutl", "powerdirector", "filmora", "cyberlink", "davinci resolve"),
         "Kdenlive", "本格的な動画編集ソフトです。", "apt", "kdenlive", check="kdenlive"),
+    Alt("AviUtl / ゆっくりMovieMaker", ("aviutl", "yukkurimoviemaker", "ymm4", "ゆっくりmoviemaker"),
+        "きりはり窓（自作）", "カット・テロップ・VOICEVOXの声入れができる自作の動画編集ソフトです。", "own",
+        mado="kiriharimado"),
     Alt("フォトのスライドショー / ムービーメーカー", ("=clipchamp", "movie maker", "=フォト"),
-        "つむぎ窓（自作）", "写真からスライドショー動画を作る自作ソフトです。", "own", url=MY_GITHUB),
+        "つむぎ窓（自作）", "写真からスライドショー動画を作る自作ソフトです。", "own", mado="tsumugimado"),
     Alt("Audacity", ("=audacity",), "Audacity", "録音・音声編集ソフト。Windowsと同じものです。",
         "apt", "audacity", check="audacity"),
     Alt("Steam", ("=steam",), "Steam", "Linux 版があります。多くのWindowsゲームも Proton で動きます。",
@@ -107,20 +111,28 @@ CATALOG: list[Alt] = [
         "はがきデザインキット（Web）", "日本郵便の無料サービスで、ブラウザから年賀状を作れます。", "link",
         url="https://yubin-nenga.jp/design_kit/"),
     Alt("FastCopy / TeraCopy", ("fastcopy", "teracopy"), "UltraCopy for Ubuntu（自作）",
-        "大量のファイルコピーに強い自作ソフトです。", "own", url=MY_GITHUB),
+        "大量のファイルコピーに強い自作ソフトです。", "own", mado="ultracopy"),
     Alt("CPU-Z / HWiNFO", ("cpuid", "cpu-z", "hwinfo"), "くみ窓（自作）",
-        "パソコンの部品情報を表示する自作ソフトです。", "own", url=MY_GITHUB),
+        "パソコンの部品情報を表示する自作ソフトです。", "own", mado="kumimado"),
     Alt("極窓", ("極窓", "gokumado"), "極み窓（自作）", "極窓と同じ使い方ができる自作ソフトです。",
-        "own", url=MY_GITHUB),
+        "own", mado="kiwami"),
     Alt("カシミール3D", ("kashmir3d", "カシミール"), "TOPOMIRU（自作）", "カシミール3Dのような自作の地図ソフトです。",
-        "own", url=MY_GITHUB),
+        "own", mado="topomiru"),
     Alt("Mitaka", ("=mitaka",), "そらみ窓（自作）", "Mitaka のような自作の宇宙シミュレーターです。",
-        "own", url=MY_GITHUB),
+        "own", mado="soramado"),
     Alt("IrfanView / MassiGra / フォト", ("irfanview", "massigra", "honeyview", "=フォト"),
-        "ながめ窓（自作）", "サムネイル一覧で写真を見られる自作ソフトです。", "own", url=MY_GITHUB),
+        "ながめ窓（自作）", "サムネイル一覧で写真を見られる自作ソフトです。", "own", mado="nagamemado"),
     Alt("MAME", ("=mame", "mameui"), "アーケード棚（自作）", "MAME を日本語で使いやすくする自作ソフトです。",
-        "own", url=MY_GITHUB),
+        "own", mado="arcadetana"),
 ]
+
+
+# 窓シリーズの URL と確認用コマンドを入れる
+for _a in CATALOG:
+    if _a.kind == "own" and _a.mado:
+        _m = SERIES[_a.mado]
+        _a.url = _m.releases
+        _a.check = _m.cmd
 
 
 def _collect_names(win_root: Path, user_dir: Path | None) -> set[str]:
@@ -174,6 +186,22 @@ def _match(alt: Alt, names: set[str]) -> bool:
         elif any(k in n for n in names):
             return True
     return False
+
+
+def has_program_info(win_root: Path, user_dir: Path | None) -> bool:
+    """ソフトを調べられる情報（Program Files など）があるか。USB のコピーにはないことが多い。"""
+    if find_ci(win_root, "Program Files") or find_ci(win_root, "Program Files (x86)"):
+        return True
+    return bool(user_dir and find_ci(user_dir, "AppData", "Local", "Programs"))
+
+
+def all_alts() -> list[Alt]:
+    seen, out = set(), []
+    for a in CATALOG:
+        if a.name not in seen:
+            out.append(a)
+            seen.add(a.name)
+    return out
 
 
 def detect(win_root: Path, user_dir: Path | None) -> list[Alt]:

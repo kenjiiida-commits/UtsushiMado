@@ -6,16 +6,16 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QProcess, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGroupBox, QHBoxLayout,
     QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QRadioButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget,
+    QRadioButton, QScrollArea, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from . import APP_NAME, __version__
-from . import browsers, demo, files, software, wallpaper, winfind
+from . import browsers, demo, files, mado, report, software, wallpaper, winfind
 
 
 class Worker(QThread):
@@ -61,7 +61,7 @@ class MainWindow(QMainWindow):
     def __init__(self, test_root: str | None = None):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} {__version__} — WindowsからUbuntuへお引越し")
-        self.resize(880, 680)
+        self.resize(980, 720)
         self.installs: list[winfind.WindowsInstall] = []
         self.workers: list[Worker] = []
         self.copy_worker: Worker | None = None
@@ -71,6 +71,8 @@ class MainWindow(QMainWindow):
         self.wall_imported: Path | None = None
         self.proc: QProcess | None = None
         self.demo_base: Path | None = None  # お試しモード中のコピー先
+        self.report = report.Report()
+        self._copy_labels: list[str] = []
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -83,10 +85,10 @@ class MainWindow(QMainWindow):
         lay.addWidget(title)
 
         # --- 1. Windowsを探す
-        box = QGroupBox("1. 同じパソコンのWindowsを探す")
+        box = QGroupBox("1. Windows（同じパソコン・USB・外付け）を探す")
         bl = QVBoxLayout(box)
         row = QHBoxLayout()
-        self.btn_find = big_button("Windowsを探す", primary=True)
+        self.btn_find = big_button("Windows・USBを探す", primary=True)
         self.btn_find.clicked.connect(self.find_windows)
         self.btn_folder = QPushButton("自分でフォルダを選ぶ…")
         self.btn_folder.clicked.connect(self.choose_folder)
@@ -104,7 +106,8 @@ class MainWindow(QMainWindow):
         self.cmb.currentIndexChanged.connect(self.on_select)
         row2.addWidget(self.cmb, 1)
         bl.addLayout(row2)
-        self.lbl_find = note("Windowsのドライブは「読むだけ」で開きます。Windows側のファイルを消したり変えたりはしません。")
+        self.lbl_find = note("同じパソコンのWindowsと、つないであるUSBメモリ・外付けディスク（Windowsで自分のフォルダをコピーしたもの）を探します。"
+                             "どれも「読むだけ」で、元のファイルを消したり変えたりはしません。")
         bl.addWidget(self.lbl_find)
         lay.addWidget(box)
 
@@ -128,7 +131,12 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._tab_browser(), "🔖 ブックマーク")
         self.tabs.addTab(self._tab_wall(), "🖼 壁紙")
         self.tabs.addTab(self._tab_soft(), "🧰 ソフトの代わり")
-        self.tabs.setEnabled(False)
+        self.tabs.addTab(self._tab_diff(), "🔁 ちがい早わかり")
+        self.tabs.addTab(self._tab_after(), "🪟 引越しのあとに")
+        self.tabs.addTab(self._tab_report(), "✅ レポート")
+        self.tabs.currentChanged.connect(self._on_tab)
+        self._enable_source_tabs(False)
+        self.tabs.setCurrentIndex(4)
         lay.addWidget(self.tabs, 1)
 
         if test_root:
@@ -148,6 +156,7 @@ class MainWindow(QMainWindow):
             return
         inst.label = "お試し用のニセWindows"
         self.demo_base = demo.DEMO_OUT
+        self.report = report.Report(demo.DEMO_OUT / "report.json")
         self.lbl_demo.setText(
             "🧪 <b>お試しモード中</b>：本物のWindowsの代わりに、ニセのWindowsを使っています。"
             f"コピーしたものは全部ホームの「{demo.DEMO_OUT.name}」フォルダに入ります。"
@@ -156,6 +165,8 @@ class MainWindow(QMainWindow):
         self._set_installs([inst], [])
 
     def _leave_demo(self):
+        if self.demo_base:
+            self.report = report.Report()
         self.demo_base = None
         self.demo_bar.hide()
 
@@ -174,15 +185,16 @@ class MainWindow(QMainWindow):
         self._start(w)
 
     def choose_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Windowsのドライブ（Users と Windows があるフォルダ）を選んでください")
+        d = QFileDialog.getExistingDirectory(
+            self, "Windowsのドライブ、またはUSBなどにコピーした自分のフォルダを選んでください")
         if not d:
             return
         inst = winfind.from_folder(d)
         if inst:
             self._leave_demo()
         if not inst:
-            QMessageBox.information(self, APP_NAME, "そのフォルダは Windows のドライブではないようです。\n"
-                                    "「Users」と「Windows」フォルダが入っている場所を選んでください。")
+            QMessageBox.information(self, APP_NAME, "そのフォルダからは、Windowsのファイルが見つかりませんでした。\n"
+                                    "Windowsのドライブか、「Documents」「Pictures」などが入ったフォルダを選んでください。")
             return
         self._set_installs([i for i in self.installs if i.label != "お試し用のニセWindows"] + [inst], [])
 
@@ -199,13 +211,15 @@ class MainWindow(QMainWindow):
         self.cmb.blockSignals(False)
         msg = []
         if self.cmb.count():
-            msg.append(f"✅ Windowsが見つかりました（ユーザー {self.cmb.count()} 人）。移したい人を選んで、下のタブから進めてください。")
+            msg.append(f"✅ 見つかりました（{self.cmb.count()} 件）。移したいものを選んで、下のタブから進めてください。")
         else:
-            msg.append("Windowsが見つかりませんでした。")
+            msg.append("Windowsも、USBにコピーしたフォルダも見つかりませんでした。"
+                       "USBメモリをつないでから、もう一度「Windows・USBを探す」を押してください。")
         msg += ["⚠ " + p for p in problems]
         self.lbl_find.setText("\n".join(msg))
-        self.tabs.setEnabled(self.cmb.count() > 0)
+        self._enable_source_tabs(self.cmb.count() > 0)
         if self.cmb.count():
+            self.tabs.setCurrentIndex(0)
             self.on_select()
 
     def current(self):
@@ -220,6 +234,7 @@ class MainWindow(QMainWindow):
         inst, udir = self.current()
         if not inst:
             return
+        self.report.set_source(inst.title(), self.cmb.currentData()[1])
         self.files_measure()
         self.browser_scan()
         self.wall_scan()
@@ -307,6 +322,7 @@ class MainWindow(QMainWindow):
         sel = [j for j in self.jobs if self.chk_cat[j.key].isChecked() and j.files]
         if not sel:
             return
+        self._copy_labels = [j.label.split("（")[0] for j in sel]
         self.btn_copy.setEnabled(False)
         self.btn_cancel.setEnabled(True)
         self.log.appendPlainText("コピーを始めました。")
@@ -323,6 +339,7 @@ class MainWindow(QMainWindow):
         self.lbl_now.setText(f"{files.human(done)} / {files.human(total)}　{name}")
 
     def _copy_done(self, rep: files.CopyReport):
+        self.report.add_files(self._copy_labels, rep.copied, rep.skipped, len(rep.failed), rep.cancelled)
         if rep.cancelled:
             self.log.appendPlainText("途中でやめました。もう一度「コピーを始める」を押すと、続きからコピーします。")
         else:
@@ -414,6 +431,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, f"書き出せませんでした：{e}")
             return
         n = sum(b.count for b in sel)
+        self.report.add_bookmarks(n, str(p))
         self.lbl_brdone.setText(f"✅ {n:,} 件のブックマークを書き出しました：\n{p}\n下の「取り込み方」を見て、ブラウザに取り込んでください。")
 
     # ================= 壁紙 =================
@@ -471,6 +489,7 @@ class MainWindow(QMainWindow):
         except OSError as e:
             QMessageBox.warning(self, APP_NAME, f"できませんでした：{e}")
             return
+        self.report.add_wallpaper(bool(set_it and main), str(main or dest))
         msg = f"✅ {dest} にコピーしました。"
         if set_it and main:
             msg += "\nUbuntuの壁紙を変えました（ライト・ダーク両方）。"
@@ -491,16 +510,22 @@ class MainWindow(QMainWindow):
 
     def soft_scan(self):
         inst, udir = self.current()
-        alts = software.detect(inst.root, udir)
         inner = QWidget()
         v = QVBoxLayout(inner)
+        if software.has_program_info(inst.root, udir):
+            alts = software.detect(inst.root, udir)
+            head = f"{len(alts)} 個のソフトが見つかりました。"
+        else:
+            alts = software.all_alts()
+            head = "このフォルダからは入っていたソフトが分からないので、よく使われるソフトの代わりを全部表示しています。"
+            v.addWidget(note("💡 Windowsで使っていたソフトを探してください。"))
         if not alts:
             v.addWidget(QLabel("案内できるソフトは見つかりませんでした。"))
         for a in alts:
             v.addWidget(self._soft_row(a))
         v.addStretch()
         self.soft_area.setWidget(inner)
-        self.lbl_soft.setText(f"{len(alts)} 個のソフトが見つかりました。")
+        self.lbl_soft.setText(head)
 
     def _soft_row(self, a: software.Alt) -> QWidget:
         fr = QFrame()
@@ -512,12 +537,15 @@ class MainWindow(QMainWindow):
         h.addWidget(txt, 1)
         btn = QPushButton()
         btn.setMinimumWidth(130)
-        if a.kind in ("link", "own"):
+        if a.kind == "own" and a.mado and mado.is_installed(mado.SERIES[a.mado]):
+            btn.setText("開く")
+            btn.clicked.connect(lambda _=False, m=mado.SERIES[a.mado]: mado.launch(m))
+        elif a.kind in ("link", "own"):
             if a.check and software.is_installed(a):
                 btn.setText("入っています ✓")
                 btn.setEnabled(False)
             else:
-                btn.setText("サイトを開く")
+                btn.setText("ページを開く" if a.kind == "own" else "サイトを開く")
                 btn.clicked.connect(lambda _=False, u=a.url: QDesktopServices.openUrl(QUrl(u)))
         elif software.is_installed(a):
             btn.setText("入っています ✓")
@@ -549,6 +577,7 @@ class MainWindow(QMainWindow):
         def done(code, _status):
             self.proc = None
             if code == 0 and software.is_installed(a):
+                self.report.add_software(a.name)
                 btn.setText("入っています ✓")
                 self.lbl_soft.setText(f"✅ {a.name} を入れました。アプリ一覧から開けます。")
             else:
@@ -564,6 +593,162 @@ class MainWindow(QMainWindow):
         p.finished.connect(done)
         self.proc = p
         p.start(cmd[0], cmd[1:])
+
+    # ================= ちがい早わかり =================
+    DIFF = [
+        ("スタートボタン・スタートメニュー", "左下の「アプリを表示」（点が9つのボタン）か、キーボードの Windowsキー（Super キー）"),
+        ("タスクバー", "画面の左の「Dock（ドック）」。よく使うアプリは右クリック →「ダッシュボードに追加」"),
+        ("エクスプローラー", "「ファイル」アプリ。C:ドライブの代わりは「ホーム」フォルダ"),
+        ("コントロールパネル・設定", "「設定」アプリ。右上のメニュー（⚙）からも開けます"),
+        ("タスクマネージャー（Ctrl+Alt+Del）", "「システムモニター」アプリ。固まったアプリは「強制終了」で閉じられます"),
+        (".exe ファイル", "そのままでは動きません。ソフトは「アプリセンター」から入れます（.deb は いれ窓 でかんたん）"),
+        ("Windows Update", "「ソフトウェアの更新」が自動で知らせてくれます。出てきたら「今すぐインストール」"),
+        ("半角/全角キーで日本語入力", "右上の「あ / A」で切り替え。キーの設定は もじ窓 でWindowsと同じにできます"),
+        ("ロック（Windows+L）", "Super+L"),
+        ("スクリーンショット（Windows+Shift+S）", "PrintScreen キー（範囲・ウィンドウ・画面全体を選べます）"),
+        ("ウィンドウの切り替え（Alt+Tab）", "同じ Alt+Tab。Super キーで全部のウィンドウを一覧できます"),
+        ("シャットダウン", "右上のメニュー（電源マーク）→「電源オフ」"),
+        ("右クリック →「新規作成」", "ホームの「テンプレート」フォルダにファイルを置くと、右クリックで作れるようになります"),
+        ("ごみ箱", "同じく「ゴミ箱」。ファイルアプリの左側にあります"),
+        ("Word・Excel", "LibreOffice（Writer・Calc）。保存するときに「Word 形式」「Excel 形式」を選べます"),
+    ]
+
+    def _tab_diff(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.addWidget(note("Ubuntuを使い始めた日に「あれはどこ？」となりやすいものをまとめました。"))
+        tb = QTextBrowser()
+        tb.setOpenExternalLinks(True)
+        rows = "".join(
+            f"<tr><td style='padding:6px 10px;color:#555'>{a}</td>"
+            f"<td style='padding:6px 4px'>→</td><td style='padding:6px 10px'><b>{b}</b></td></tr>"
+            for a, b in self.DIFF)
+        tb.setHtml("<table cellspacing='0' style='font-size:11pt'>"
+                   "<tr><th align='left' style='padding:6px 10px'>Windowsでは</th><th></th>"
+                   "<th align='left' style='padding:6px 10px'>Ubuntuでは</th></tr>" + rows + "</table>")
+        l.addWidget(tb, 1)
+        return w
+
+    # ================= 引越しのあとに（窓シリーズ） =================
+    def _tab_after(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.addWidget(note("引越しのあとに困りやすいことを助ける「窓シリーズ」です（うつし窓と同じ作者の無料ソフト）。"))
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        self.after_area = area
+        l.addWidget(area, 1)
+        self._fill_after()
+        return w
+
+    def _fill_after(self):
+        inner = QWidget()
+        v = QVBoxLayout(inner)
+        for m in mado.SERIES.values():
+            if not m.after:
+                continue
+            fr = QFrame()
+            fr.setFrameShape(QFrame.StyledPanel)
+            h = QHBoxLayout(fr)
+            t = QLabel(f"<b>{m.name}</b>　<span style='color:gray'>{m.when}</span>")
+            t.setWordWrap(True)
+            h.addWidget(t, 1)
+            btn = QPushButton()
+            btn.setMinimumWidth(130)
+            if mado.is_installed(m):
+                btn.setText("開く")
+                btn.clicked.connect(lambda _=False, x=m: mado.launch(x))
+            else:
+                btn.setText("ページを開く")
+                btn.clicked.connect(lambda _=False, x=m: QDesktopServices.openUrl(QUrl(x.releases)))
+            h.addWidget(btn)
+            v.addWidget(fr)
+        v.addStretch()
+        self.after_area.setWidget(inner)
+
+    # ================= レポート =================
+    def _tab_report(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.addWidget(note("引越しがどこまで進んだかのチェック表です。うつし窓を閉じても記録は残ります。"))
+        self.rep_bar = QProgressBar()
+        l.addWidget(self.rep_bar)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        self.rep_area = area
+        l.addWidget(area, 1)
+        row = QHBoxLayout()
+        b = big_button("レポートを保存して開く", primary=True)
+        b.clicked.connect(self.report_save)
+        r = QPushButton("記録を消してやり直す")
+        r.clicked.connect(self.report_reset)
+        row.addWidget(b)
+        row.addWidget(r)
+        row.addStretch()
+        l.addLayout(row)
+        self.lbl_rep = note("")
+        l.addWidget(self.lbl_rep)
+        self.report_refresh()
+        return w
+
+    def report_refresh(self):
+        inner = QWidget()
+        v = QVBoxLayout(inner)
+        for key, ok, title, detail in self.report.items():
+            fr = QFrame()
+            fr.setFrameShape(QFrame.StyledPanel)
+            h = QHBoxLayout(fr)
+            if key.startswith("c:"):
+                cb = QCheckBox()
+                cb.setChecked(ok)
+                cb.toggled.connect(lambda val, k=key: (self.report.check(k, val),
+                                                      QTimer.singleShot(0, self.report_refresh)))
+                h.addWidget(cb)
+            else:
+                h.addWidget(QLabel("✅" if ok else "⬜"))
+            t = QLabel(f"<b>{title}</b><br><span style='color:gray'>{detail}</span>")
+            t.setWordWrap(True)
+            h.addWidget(t, 1)
+            v.addWidget(fr)
+        v.addStretch()
+        self.rep_area.setWidget(inner)
+        done, total = self.report.progress()
+        self.rep_bar.setRange(0, total)
+        self.rep_bar.setValue(done)
+        self.rep_bar.setFormat(f"できたこと {done} / {total}")
+
+    def _report_dest(self) -> Path:
+        if self.demo_base:
+            return self.demo_base / "引越し完了レポート.html"
+        return files.xdg_dir("DOCUMENTS") / "Windowsから（うつし窓）" / "引越し完了レポート.html"
+
+    def report_save(self):
+        dest = self._report_dest()
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(self.report.to_html(), encoding="utf-8")
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"保存できませんでした：{e}")
+            return
+        self.lbl_rep.setText(f"✅ 保存しました：{dest}")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(dest)))
+
+    def report_reset(self):
+        r = QMessageBox.question(self, APP_NAME, "引越しの記録を消して、最初からにしますか？\n（コピーしたファイルは消えません）")
+        if r == QMessageBox.Yes:
+            self.report.reset()
+            self.report_refresh()
+
+    def _enable_source_tabs(self, on: bool):
+        for i in range(4):
+            self.tabs.setTabEnabled(i, on)
+
+    def _on_tab(self, i: int):
+        w = self.tabs.widget(i)
+        if w is self.tabs.widget(6):
+            self.report_refresh()
+        elif w is self.tabs.widget(5):
+            self._fill_after()
 
     # ================= 共通 =================
     def _start(self, w: Worker):

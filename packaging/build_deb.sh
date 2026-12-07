@@ -29,14 +29,18 @@ Depends: python3 (>= 3.10), python3-pyside6.qtwidgets, python3-pyside6.qtgui, py
 Maintainer: Kenji Iida <kenjiiida-commits@users.noreply.github.com>
 Homepage: https://github.com/kenjiiida-commits/UtsushiMado
 Description: Windows to Ubuntu migration assistant (UtsushiMado)
- UtsushiMado finds the Windows installation on the same PC (dual boot),
- opens it read-only, and helps you move to Ubuntu:
+ UtsushiMado finds Windows on the same PC (dual boot) or user folders
+ copied from Windows to a USB stick or external disk, opens them
+ read-only, and helps you move to Ubuntu:
   - copies Documents, Pictures, Music, Videos, Desktop and Downloads
     (including OneDrive folders) into the matching Ubuntu folders
   - exports Chrome / Edge / Firefox bookmarks to one HTML file
   - sets your Windows wallpaper as the Ubuntu wallpaper
   - suggests and installs Ubuntu alternatives for your Windows software
- Nothing on the Windows drive is changed.
+  - explains Windows vs Ubuntu differences for the first day
+  - keeps a migration checklist report (HTML)
+ A demo mode lets you try everything without Windows.
+ Nothing on the Windows side is changed.
 CTRL
 dpkg-deb --root-owner-group --build "$PKG" >/dev/null
 echo "作成しました: $PKG.deb"

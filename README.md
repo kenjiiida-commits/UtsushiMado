@@ -3,10 +3,11 @@
 **WindowsからUbuntuへ、まとめてお引越し。**
 
 Windows 10 のサポートが終わって Ubuntu に乗り換えた人のためのソフトです。
-同じパソコンに残っている Windows（デュアルブート）を見つけて、**読むだけ**で開き、
-大事なものを Ubuntu へ移します。Windows 側のファイルは変えません。
+同じパソコンに残っている Windows（デュアルブート）や、USBメモリ・外付けディスクに
+Windowsでコピーしておいた自分のフォルダを見つけて、**読むだけ**で開き、大事なものを Ubuntu へ移します。
+元のファイルは変えません。
 
-## できること（v0.1.0）
+## できること（v0.2.0）
 
 | タブ | 内容 |
 |---|---|
@@ -14,10 +15,18 @@ Windows 10 のサポートが終わって Ubuntu に乗り換えた人のため�
 | 🔖 ブックマーク | Chrome・Edge・Firefox（Brave・Vivaldi も）のブックマークを 1 つの HTML にまとめて書き出し。どのブラウザでも取り込めます |
 | 🖼 壁紙 | Windows で使っていた壁紙をそのまま Ubuntu の壁紙に |
 | 🧰 ソフトの代わり | Windows に入っていたソフトを調べ、Ubuntu で使える代わりを案内。ボタン 1 つでインストール |
+| 🔁 ちがい早わかり | 「スタートメニューは？」「タスクマネージャーは？」など、使い始めの日に困ることを一覧で |
+| 🪟 引越しのあとに | 日本語入力・Wi-Fi・ソフト探しなど、引越し後に役立つ「窓シリーズ」を案内 |
+| ✅ レポート | 何をどれだけ移したか、残りのやることをチェック表に。HTML で保存できます |
+
+### USBメモリで移すには
+
+Windowsで `C:\Users\（自分の名前）` フォルダ（または ドキュメント・ピクチャ などのフォルダ）を
+USBメモリにコピーし、Ubuntuにつないで「Windows・USBを探す」を押してください。
 
 ## インストール
 
-[Releases](https://github.com/kenjiiida-commits/UtsushiMado/releases) から `utsushimado_0.1.1_all.deb` をダウンロードして、ダブルクリックで入れてください。
+[Releases](https://github.com/kenjiiida-commits/UtsushiMado/releases) から `utsushimado_0.2.0_all.deb` をダウンロードして、ダブルクリックで入れてください。
 
 対応：Ubuntu 24.04 以降
 

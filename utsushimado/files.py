@@ -17,7 +17,7 @@ CATEGORIES = [
     ("music", "ミュージック", "Music", "MUSIC", ["Music", "ミュージック"]),
     ("videos", "ビデオ（動画）", "Videos", "VIDEOS", ["Videos", "ビデオ"]),
     ("desktop", "デスクトップ", "Desktop", "DESKTOP", ["Desktop", "デスクトップ"]),
-    ("downloads", "ダウンロード", "Downloads", "DOWNLOAD", []),
+    ("downloads", "ダウンロード", "Downloads", "DOWNLOAD", ["ダウンロード"]),
 ]
 
 SKIP_FILES = {"desktop.ini", "thumbs.db", "ntuser.dat", "ehthumbs.db", "~$"}
@@ -47,9 +47,11 @@ def sources_for(user_dir: Path, key: str) -> list[Path]:
         if k != key:
             continue
         out = []
-        p = find_ci(user_dir, win_name)
-        if p and p.is_dir() and not p.is_symlink():
-            out.append(p)
+        # 英語名のほか、USB に日本語名でコピーした場合（ドキュメント など）も探す
+        for n in [win_name] + od_names:
+            p = find_ci(user_dir, n)
+            if p and p.is_dir() and not p.is_symlink() and p not in out:
+                out.append(p)
         od = find_ci(user_dir, "OneDrive")
         if od and od.is_dir():
             for n in od_names:

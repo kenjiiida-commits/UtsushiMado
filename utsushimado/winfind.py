@@ -67,6 +67,12 @@ class WindowsInstall:
     size: int = 0
     mounted_by_us: bool = False
     users: list[str] = field(default_factory=list)
+    # USB などにコピーしたユーザーフォルダ（Windows本体がない場合）: 名前 → 場所
+    user_dirs: dict = field(default_factory=dict)
+
+    @property
+    def is_backup(self) -> bool:
+        return bool(self.user_dirs)
 
     def title(self) -> str:
         name = self.label or "Windows"
@@ -75,6 +81,8 @@ class WindowsInstall:
         return " ".join(x for x in (name, size, f"（{dev}）") if x)
 
     def user_dir(self, user: str) -> Path:
+        if user in self.user_dirs:
+            return self.user_dirs[user]
         return find_ci(self.root, "Users", user) or (self.root / "Users" / user)
 
 
@@ -178,11 +186,62 @@ def scan(mount_unmounted: bool = True) -> ScanResult:
             res.installs.append(inst)
         elif ours:
             unmount(dev)
+    known = {str(i.root) for i in res.installs}
+    for inst in scan_usb():
+        if str(inst.root) not in known:
+            res.installs.append(inst)
+            known.add(str(inst.root))
     return res
 
 
+# ユーザーフォルダらしさの目印（Windowsからコピーしたフォルダを見分ける）
+USER_MARKERS = ["Documents", "Desktop", "Pictures", "Music", "Videos", "Downloads", "OneDrive",
+                "AppData", "ドキュメント", "デスクトップ", "ピクチャ", "画像", "ミュージック", "ビデオ", "ダウンロード"]
+
+
+def looks_like_user_dir(p: Path) -> bool:
+    if not p.is_dir():
+        return False
+    hits = 0
+    for m in USER_MARKERS:
+        q = find_ci(p, m)
+        if q and q.is_dir():
+            hits += 1
+            if hits >= 2:
+                return True
+    return False
+
+
+def _subdirs(p: Path) -> list[Path]:
+    try:
+        return sorted((Path(e.path) for e in os.scandir(p)
+                       if e.is_dir(follow_symlinks=False) and not e.name.startswith((".", "$"))),
+                      key=lambda x: x.name.lower())
+    except OSError:
+        return []
+
+
+def backup_from_folder(p: Path, label: str = "") -> WindowsInstall | None:
+    """USB などにコピーしたユーザーフォルダから作る。p 自体か、その中のフォルダを調べる。"""
+    dirs: dict[str, Path] = {}
+    if looks_like_user_dir(p):
+        dirs[p.name or "USB"] = p
+    else:
+        for c in _subdirs(p):
+            if c.name.lower() in SKIP_USERS:
+                continue
+            if looks_like_user_dir(c):
+                dirs[c.name] = c
+    if not dirs:
+        return None
+    inst = WindowsInstall(p, label=label or "Windowsからコピーしたフォルダ")
+    inst.user_dirs = dirs
+    inst.users = list(dirs)
+    return inst
+
+
 def from_folder(path: str) -> WindowsInstall | None:
-    """自分で選んだフォルダ（Windowsドライブ）を使う。"""
+    """自分で選んだフォルダ（Windowsドライブ、または USB などにコピーしたフォルダ）を使う。"""
     p = Path(path)
     if is_windows_root(p):
         inst = WindowsInstall(p, label="Windows")
@@ -193,4 +252,33 @@ def from_folder(path: str) -> WindowsInstall | None:
         return from_folder(str(p.parent))
     if p.parent.name.lower() == "users" and is_windows_root(p.parent.parent):
         return from_folder(str(p.parent.parent))
-    return None
+    return backup_from_folder(p)
+
+
+def media_roots() -> list[Path]:
+    """USBメモリ・外付けディスクがつながっている場所。"""
+    user = os.environ.get("USER") or Path.home().name
+    out = []
+    for base in (Path("/media") / user, Path("/run/media") / user):
+        out += _subdirs(base)
+    return out
+
+
+def scan_usb() -> list[WindowsInstall]:
+    found: list[WindowsInstall] = []
+    for mnt in media_roots():
+        label = f"USB・外付け「{mnt.name}」"
+        inst = from_folder(str(mnt))
+        if inst and inst.users:
+            if not inst.is_backup:
+                inst.label = label + "のWindows"
+            else:
+                inst.label = label
+            found.append(inst)
+            continue
+        # 1段下（例：USB/バックアップ/kenji）も見る
+        for c in _subdirs(mnt):
+            inst = backup_from_folder(c, f"{label}／{c.name}")
+            if inst:
+                found.append(inst)
+    return found
