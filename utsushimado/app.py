@@ -1149,7 +1149,7 @@ class MainWindow(QMainWindow):
             h.addWidget(t, 1)
             if key in ("japanese", "c:japanese") and not ok:
                 jb = QPushButton("もじ窓で日本語入力を設定する")
-                jb.clicked.connect(lambda: self.open_moji(None))
+                jb.clicked.connect(lambda: self.open_moji("input"))
                 h.addWidget(jb)
             v.addWidget(fr)
         v.addStretch()

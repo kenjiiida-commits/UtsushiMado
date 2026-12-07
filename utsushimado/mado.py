@@ -85,7 +85,8 @@ MOJI_URL = GITHUB + "MojiMado"
 
 
 def moji_japanese_ready() -> bool | None:
-    """もじ窓が記録した日本語入力の状態。True=使える / False=まだ / None=分からない。"""
+    """もじ窓が記録した日本語入力の状態。True=使える / False=まだ / None=分からない。
+    キーの名前は変えない約束（もじ窓 v0.3 から "schema": 1 が付く。番号が上がったら連絡が来る）。"""
     try:
         data = json.loads(MOJI_STATUS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
