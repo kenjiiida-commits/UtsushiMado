@@ -10,12 +10,13 @@ from PySide6.QtCore import QProcess, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGroupBox, QHBoxLayout,
-    QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QRadioButton, QScrollArea, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+    QProgressBar, QPushButton, QRadioButton, QScrollArea, QStackedWidget, QTextBrowser, QVBoxLayout,
+    QWidget,
 )
 
 from . import APP_NAME, __version__
-from . import browsers, demo, files, mado, report, software, wallpaper, winfind
+from . import browsers, demo, files, guide, mado, mail, report, software, wallpaper, winfind, ziputil
 
 
 class Worker(QThread):
@@ -48,6 +49,72 @@ def big_button(text: str, primary: bool = False) -> QPushButton:
                         "padding:6px 18px;font-weight:bold}"
                         "QPushButton:disabled{background:#9db8de}")
     return b
+
+
+class SideTabs(QWidget):
+    """左に縦のメニュー、右にページ（タブが多いので見やすく）。QTabWidget と同じ使い方。"""
+    currentChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        self.menu = QListWidget()
+        self.menu.setFixedWidth(210)
+        self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.menu.setStyleSheet("QListWidget{font-size:11pt} QListWidget::item{padding:7px 4px}"
+                                "QListWidget::item:selected{background:#3b7dd8;color:white;border-radius:4px}")
+        self.stack = QStackedWidget()
+        h.addWidget(self.menu)
+        h.addWidget(self.stack, 1)
+        self.menu.currentRowChanged.connect(self._changed)
+
+    def _changed(self, i: int):
+        if i >= 0:
+            self.stack.setCurrentIndex(i)
+            self.currentChanged.emit(i)
+
+    def addTab(self, w: QWidget, title: str) -> int:
+        self.stack.addWidget(w)
+        self.menu.addItem(QListWidgetItem(title))
+        return self.stack.count() - 1
+
+    def setCurrentIndex(self, i: int):
+        self.menu.setCurrentRow(i)
+
+    def currentIndex(self) -> int:
+        return self.menu.currentRow()
+
+    def setCurrentWidget(self, w: QWidget):
+        self.setCurrentIndex(self.stack.indexOf(w))
+
+    def widget(self, i: int) -> QWidget:
+        return self.stack.widget(i)
+
+    def setTabEnabled(self, i: int, on: bool):
+        it = self.menu.item(i)
+        flags = it.flags()
+        it.setFlags(flags | Qt.ItemIsEnabled if on else flags & ~Qt.ItemIsEnabled)
+        it.setToolTip("" if on else "先に上の「Windows・USBを探す」か「お試しモード」を押してください")
+
+
+class ZipDropPage(QWidget):
+    """ZIP ファイルをドラッグ＆ドロップで受け取るページ。"""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, ev):
+        if ev.mimeData().hasUrls():
+            ev.acceptProposedAction()
+
+    def dropEvent(self, ev):
+        for u in ev.mimeData().urls():
+            if u.isLocalFile() and u.toLocalFile().lower().endswith(".zip"):
+                self.win.zip_load(Path(u.toLocalFile()))
+                break
 
 
 def note(text: str) -> QLabel:
@@ -126,17 +193,27 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.demo_bar)
 
         # --- 2. タブ
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._tab_files(), "📁 ファイル")
-        self.tabs.addTab(self._tab_browser(), "🔖 ブックマーク")
-        self.tabs.addTab(self._tab_wall(), "🖼 壁紙")
-        self.tabs.addTab(self._tab_soft(), "🧰 ソフトの代わり")
-        self.tabs.addTab(self._tab_diff(), "🔁 ちがい早わかり")
-        self.tabs.addTab(self._tab_after(), "🪟 引越しのあとに")
-        self.tabs.addTab(self._tab_report(), "✅ レポート")
+        self.tabs = SideTabs()
+        self.page_guide = self._tab_guide()
+        self.page_files = self._tab_files()
+        self.page_browser = self._tab_browser()
+        self.page_mail = self._tab_mail()
+        self.page_wall = self._tab_wall()
+        self.page_soft = self._tab_soft()
+        self.page_zip = self._tab_zip()
+        self.page_diff = self._tab_diff()
+        self.page_after = self._tab_after()
+        self.page_report = self._tab_report()
+        for w, t in [(self.page_guide, "📝 Windowsでの準備"), (self.page_files, "📁 ファイル"),
+                     (self.page_browser, "🔖 ブックマーク"), (self.page_mail, "✉ メール"),
+                     (self.page_wall, "🖼 壁紙"), (self.page_soft, "🧰 ソフトの代わり"),
+                     (self.page_zip, "🗜 ZIP解凍"), (self.page_diff, "🔁 ちがい早わかり"),
+                     (self.page_after, "🪟 引越しのあとに"), (self.page_report, "✅ レポート")]:
+            self.tabs.addTab(w, t)
+        self.source_pages = [self.page_files, self.page_browser, self.page_mail, self.page_wall, self.page_soft]
         self.tabs.currentChanged.connect(self._on_tab)
         self._enable_source_tabs(False)
-        self.tabs.setCurrentIndex(4)
+        self.tabs.setCurrentIndex(0)
         lay.addWidget(self.tabs, 1)
 
         if test_root:
@@ -163,6 +240,11 @@ class MainWindow(QMainWindow):
             "今の壁紙は変えず、ソフトのインストールもしません。終わったらそのフォルダを消すだけで元通りです。")
         self.demo_bar.show()
         self._set_installs([inst], [])
+        try:
+            z = demo.make_sample_zip(demo.DEMO_OUT / "文字化けするZIP（お試し）.zip")
+            self.zip_load(z, switch=False)
+        except OSError:
+            pass
 
     def _leave_demo(self):
         if self.demo_base:
@@ -219,7 +301,7 @@ class MainWindow(QMainWindow):
         self.lbl_find.setText("\n".join(msg))
         self._enable_source_tabs(self.cmb.count() > 0)
         if self.cmb.count():
-            self.tabs.setCurrentIndex(0)
+            self.tabs.setCurrentWidget(self.page_files)
             self.on_select()
 
     def current(self):
@@ -239,6 +321,7 @@ class MainWindow(QMainWindow):
         self.browser_scan()
         self.wall_scan()
         self.soft_scan()
+        self.mail_scan()
 
     # ================= ファイル =================
     def _tab_files(self):
@@ -594,6 +677,337 @@ class MainWindow(QMainWindow):
         self.proc = p
         p.start(cmd[0], cmd[1:])
 
+    # ================= Windowsでの準備 =================
+    def _tab_guide(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.addWidget(note("引越しの前に <b>Windows で</b> やっておくと安心なことです。"
+                         "まだ Windows を使える人は、このページを USB メモリに保存して Windows で開くと便利です。"))
+        tb = QTextBrowser()
+        tb.setHtml(guide.to_html(False))
+        l.addWidget(tb, 1)
+        row = QHBoxLayout()
+        b = big_button("このページを保存する（USBなどへ）", primary=True)
+        b.clicked.connect(self.guide_save)
+        row.addWidget(b)
+        row.addStretch()
+        l.addLayout(row)
+        self.lbl_guide = note("")
+        l.addWidget(self.lbl_guide)
+        return w
+
+    def guide_save(self):
+        start = str(files.xdg_dir("DOCUMENTS") / "Windowsでやっておくこと.html")
+        path, _ = QFileDialog.getSaveFileName(self, "保存する場所（USBメモリなど）", start, "Webページ (*.html)")
+        if not path:
+            return
+        try:
+            Path(path).write_text(guide.to_html(True), encoding="utf-8")
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"保存できませんでした：{e}")
+            return
+        self.lbl_guide.setText(f"✅ 保存しました：{path}\nWindows でダブルクリックすると、ブラウザで開けます。")
+
+    # ================= メール =================
+    def _tab_mail(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.addWidget(note("Windows の Thunderbird のメール・アドレス帳・設定を、そのまま Ubuntu の Thunderbird へ移します。"
+                         "Outlook のメール（.pst ファイル）は、変換して Thunderbird に入れます。"
+                         "Gmail などの Web メールは移さなくても、ブラウザでそのまま使えます。"))
+        self.mail_box = QVBoxLayout()
+        l.addLayout(self.mail_box)
+        self.mail_bar = QProgressBar()
+        self.mail_bar.setRange(0, 1000)
+        self.mail_bar.hide()
+        l.addWidget(self.mail_bar)
+        self.lbl_mail = note("")
+        l.addWidget(self.lbl_mail)
+        l.addStretch()
+        self.mail_widgets: list[QWidget] = []
+        self.tb_profiles: list[mail.TbProfile] = []
+        self.psts: list[Path] = []
+        self.mail_worker: Worker | None = None
+        return w
+
+    def _tb_root(self) -> Path:
+        if self.demo_base:
+            return self.demo_base / "Thunderbird（お試し）"
+        return mail.ubuntu_tb_root()
+
+    def mail_scan(self):
+        inst, udir = self.current()
+        for x in self.mail_widgets:
+            x.deleteLater()
+        self.mail_widgets = []
+        self.tb_profiles = mail.windows_thunderbird(udir)
+        self.psts = mail.windows_pst(udir)
+
+        def add(wd):
+            self.mail_box.addWidget(wd)
+            self.mail_widgets.append(wd)
+            return wd
+
+        if not self.tb_profiles and not self.psts:
+            add(note("📭 Windows にメールソフトのデータは見つかりませんでした。"
+                     "（USB で移す人は、AppData フォルダもコピーしたか確かめてください）"))
+        if self.tb_profiles:
+            g = add(QGroupBox("Thunderbird（Windows）"))
+            gl = QVBoxLayout(g)
+            self.rb_tb: list[QRadioButton] = []
+            for i, p in enumerate(self.tb_profiles):
+                rb = QRadioButton(f"{p.name}　{files.human(p.size)}")
+                rb.setChecked(i == 0)
+                gl.addWidget(rb)
+                self.rb_tb.append(rb)
+            row = QHBoxLayout()
+            self.btn_tb_install = QPushButton("先に Thunderbird を入れる")
+            self.btn_tb_install.clicked.connect(self.mail_install_tb)
+            self.btn_tb = big_button("Thunderbird のメールを移す", primary=True)
+            self.btn_tb.clicked.connect(self.mail_copy_tb)
+            row.addWidget(self.btn_tb_install)
+            row.addWidget(self.btn_tb)
+            row.addStretch()
+            gl.addLayout(row)
+        if self.psts:
+            g = add(QGroupBox("Outlook のデータ（.pst）"))
+            gl = QVBoxLayout(g)
+            self.rb_pst: list[QRadioButton] = []
+            for i, p in enumerate(self.psts):
+                try:
+                    size = files.human(p.stat().st_size)
+                except OSError:
+                    size = "?"
+                rb = QRadioButton(f"{p.name}　{size}")
+                rb.setChecked(i == 0)
+                gl.addWidget(rb)
+                self.rb_pst.append(rb)
+            gl.addWidget(note("Outlook で IMAP・Exchange（会社のメールや Microsoft 365）を使っていた人は、"
+                              "メールはサーバーにあるので、Thunderbird にアカウントを登録するだけで読めます。"))
+            row = QHBoxLayout()
+            self.btn_pst_tool = QPushButton("変換ソフト（pst-utils）を入れる")
+            self.btn_pst_tool.clicked.connect(self.mail_install_readpst)
+            self.btn_pst = big_button("Outlook のメールを変換して入れる", primary=True)
+            self.btn_pst.clicked.connect(self.mail_convert_pst)
+            row.addWidget(self.btn_pst_tool)
+            row.addWidget(self.btn_pst)
+            row.addStretch()
+            gl.addLayout(row)
+        self.lbl_mail.setText("")
+        self._mail_update_buttons()
+
+    def _mail_update_buttons(self):
+        busy = self.mail_worker is not None or self.proc is not None
+        tb_ok = bool(self.demo_base) or mail.thunderbird_installed()
+        if self.tb_profiles:
+            self.btn_tb_install.setVisible(not tb_ok)
+            self.btn_tb_install.setEnabled(not busy)
+            self.btn_tb.setEnabled(tb_ok and not busy)
+        if self.psts:
+            tool = mail.readpst_available()
+            self.btn_pst_tool.setVisible(not tool)
+            self.btn_pst_tool.setEnabled(not busy and not self.demo_base)
+            self.btn_pst.setEnabled(tool and tb_ok and not busy)
+
+    def _run_pkexec(self, cmd: list[str], what: str, done_cb):
+        if self.proc is not None:
+            QMessageBox.information(self, APP_NAME, "ほかのソフトを入れている途中です。終わるまでお待ちください。")
+            return
+        self.lbl_mail.setText(f"{what}を入れています…（パスワードを聞かれたら入れてください）")
+        p = QProcess(self)
+        p.setProcessChannelMode(QProcess.MergedChannels)
+
+        def fin(code, _st):
+            self.proc = None
+            done_cb(code == 0)
+            self._mail_update_buttons()
+        p.finished.connect(fin)
+        self.proc = p
+        p.start(cmd[0], cmd[1:])
+        self._mail_update_buttons()
+
+    def mail_install_tb(self):
+        self._run_pkexec(["pkexec", "snap", "install", "thunderbird"], "Thunderbird ",
+                         lambda ok: self.lbl_mail.setText("✅ Thunderbird を入れました。" if ok
+                                                          else "⚠ Thunderbird を入れられませんでした。"))
+
+    def mail_install_readpst(self):
+        self._run_pkexec(["pkexec", "/bin/sh", "-c",
+                          "export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y pst-utils"],
+                         "変換ソフト（pst-utils）",
+                         lambda ok: self.lbl_mail.setText("✅ 変換ソフトを入れました。" if ok
+                                                          else "⚠ 変換ソフトを入れられませんでした。"))
+
+    def mail_copy_tb(self):
+        if not self.demo_base and mail.thunderbird_running():
+            QMessageBox.information(self, APP_NAME, "Ubuntu の Thunderbird が開いています。閉じてからもう一度押してください。")
+            return
+        src = next((p for p, rb in zip(self.tb_profiles, self.rb_tb) if rb.isChecked()), None)
+        if not src:
+            return
+        root = self._tb_root()
+        self.mail_bar.setValue(0)
+        self.mail_bar.show()
+        self.lbl_mail.setText("Thunderbird のメールをコピーしています…")
+        w = Worker(lambda p, c: mail.copy_thunderbird(src, root, p, c))
+        w.progress.connect(lambda d, t, n: self.mail_bar.setValue(int(d * 1000 / max(t, 1))))
+
+        def ok(dest):
+            self.mail_bar.setValue(1000)
+            self.report.add_mail(f"Thunderbird（{src.name}・{files.human(src.size)}）")
+            msg = "✅ Thunderbird のメールを移しました。"
+            if self.demo_base:
+                msg += f"\n（お試し：{dest} にコピーしました）"
+            else:
+                msg += ("\nUbuntu の Thunderbird を開くと、Windows と同じメール・アドレス帳が出てきます。"
+                        "\n「プロフィールが古いバージョン」と出たときは、Ubuntu の Thunderbird を更新してください。")
+            self.lbl_mail.setText(msg)
+        w.finished_ok.connect(ok)
+        w.failed.connect(lambda m: self.lbl_mail.setText("⚠ 移せませんでした：" + m))
+        w.finished.connect(self._mail_end)
+        self.mail_worker = w
+        self._start(w)
+        self._mail_update_buttons()
+
+    def mail_convert_pst(self):
+        pst = next((p for p, rb in zip(self.psts, self.rb_pst) if rb.isChecked()), None)
+        if not pst:
+            return
+        if not self.demo_base and mail.thunderbird_running():
+            QMessageBox.information(self, APP_NAME, "Ubuntu の Thunderbird が開いています。閉じてからもう一度押してください。")
+            return
+        prof = mail.default_ubuntu_profile(self._tb_root())
+        if not prof:
+            QMessageBox.information(self, APP_NAME, "Ubuntu の Thunderbird の準備ができていません。\n"
+                                    "Thunderbird を一度開いて閉じてから、もう一度押してください。")
+            return
+        self.mail_bar.setRange(0, 0)
+        self.mail_bar.show()
+        self.lbl_mail.setText("Outlook のメールを変換しています…（大きいと時間がかかります）")
+        w = Worker(lambda p, c: mail.convert_pst(pst, prof))
+
+        def ok(n):
+            self.report.add_mail(f"Outlook（{pst.name}・{n} フォルダ）")
+            self.lbl_mail.setText(f"✅ {n} 個のフォルダを変換しました。Thunderbird の「ローカルフォルダ」→"
+                                  "「Outlookから」に入っています。")
+        w.finished_ok.connect(ok)
+        w.failed.connect(lambda m: self.lbl_mail.setText("⚠ " + m))
+        w.finished.connect(self._mail_end)
+        self.mail_worker = w
+        self._start(w)
+        self._mail_update_buttons()
+
+    def _mail_end(self):
+        self.mail_worker = None
+        self.mail_bar.setRange(0, 1000)
+        self._mail_update_buttons()
+
+    # ================= ZIP解凍 =================
+    def _tab_zip(self):
+        w = ZipDropPage(self)
+        l = QVBoxLayout(w)
+        l.addWidget(note("Windows で作った ZIP を Ubuntu で開くと、日本語のファイル名が「ò±ìÉ」のように化けることがあります。"
+                         "ここで解凍すると、正しい日本語の名前のまま取り出せます。"))
+        drop = QLabel("ここに ZIP ファイルをドラッグ＆ドロップ\nまたは下のボタンで選んでください")
+        drop.setAlignment(Qt.AlignCenter)
+        drop.setMinimumHeight(90)
+        drop.setStyleSheet("QLabel{border:2px dashed #3b7dd8;border-radius:10px;color:#3b7dd8;font-size:12pt}")
+        l.addWidget(drop)
+        row = QHBoxLayout()
+        b = QPushButton("ZIP ファイルを選ぶ…")
+        b.clicked.connect(self.zip_choose)
+        self.btn_unzip = big_button("解凍する", primary=True)
+        self.btn_unzip.setEnabled(False)
+        self.btn_unzip.clicked.connect(self.zip_extract)
+        self.btn_zip_open = QPushButton("解凍したフォルダを開く")
+        self.btn_zip_open.setEnabled(False)
+        self.btn_zip_open.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.zip_dest))))
+        row.addWidget(b)
+        row.addWidget(self.btn_unzip)
+        row.addWidget(self.btn_zip_open)
+        row.addStretch()
+        l.addLayout(row)
+        self.lbl_zip = note("")
+        l.addWidget(self.lbl_zip)
+        self.zip_list = QPlainTextEdit()
+        self.zip_list.setReadOnly(True)
+        l.addWidget(self.zip_list, 1)
+        self.zip_bar = QProgressBar()
+        self.zip_bar.setRange(0, 1000)
+        l.addWidget(self.zip_bar)
+        self.zip_path: Path | None = None
+        self.zip_dest: Path | None = None
+        return w
+
+    def zip_choose(self):
+        path, _ = QFileDialog.getOpenFileName(self, "ZIP ファイルを選んでください", str(files.xdg_dir("DOWNLOAD")),
+                                              "ZIP ファイル (*.zip *.ZIP)")
+        if path:
+            self.zip_load(Path(path))
+
+    def zip_load(self, path: Path, switch: bool = True):
+        try:
+            pv = ziputil.preview(path)
+        except (OSError, ziputil.zipfile.BadZipFile) as e:
+            self.lbl_zip.setText(f"⚠ ZIP ファイルとして読めませんでした：{e}")
+            self.btn_unzip.setEnabled(False)
+            return
+        self.zip_path = path
+        self.zip_dest = ziputil.default_dest(path)
+        msg = f"<b>{path.name}</b>　{len(pv.names):,} 個・{files.human(pv.total_size)}"
+        if pv.garbled:
+            msg += f"<br>🔧 文字化けする名前 {pv.garbled} 個を、正しい日本語に直して取り出します。"
+        if pv.encrypted:
+            msg += "<br>🔒 パスワード付きです（解凍するときに聞きます）。"
+        msg += f"<br>取り出す場所：{self.zip_dest}"
+        self.lbl_zip.setText(msg)
+        names = pv.names[:200]
+        self.zip_list.setPlainText("\n".join(names) + ("\n…" if len(pv.names) > 200 else ""))
+        self.btn_unzip.setEnabled(True)
+        self.btn_zip_open.setEnabled(False)
+        self.zip_bar.setValue(0)
+        if switch:
+            self.tabs.setCurrentWidget(self.page_zip)
+
+    def zip_extract(self, password: str | None = None):
+        if not self.zip_path:
+            return
+        path, dest = self.zip_path, self.zip_dest
+        self.btn_unzip.setEnabled(False)
+
+        def job(p, c):
+            try:
+                return ziputil.extract(path, dest, password, p, c)
+            except ziputil.NeedPassword:
+                return "need"
+            except ziputil.BadPassword:
+                return "bad"
+
+        w = Worker(job)
+        w.progress.connect(lambda d, t, n: self.zip_bar.setValue(int(d * 1000 / max(t, 1))))
+        w.finished_ok.connect(self._zip_done)
+        w.failed.connect(lambda m: (self.btn_unzip.setEnabled(True),
+                                    self.lbl_zip.setText("⚠ 解凍できませんでした：" + m)))
+        self._start(w)
+
+    def _zip_done(self, res):
+        self.btn_unzip.setEnabled(True)
+        if res in ("need", "bad"):
+            title = ("パスワードがちがいます。もう一度入れてください：" if res == "bad"
+                     else "この ZIP のパスワードを入れてください：")
+            pw, ok = QInputDialog.getText(self, APP_NAME, title, QLineEdit.Password)
+            if ok and pw:
+                self.zip_extract(pw)
+            return
+        self.zip_bar.setValue(1000)
+        txt = f"✅ {res.files:,} 個のファイルを取り出しました：{res.dest}"
+        if res.skipped:
+            txt += f"\n⚠ 取り出せなかったもの {len(res.skipped)} 個：" + "、".join(res.skipped[:5])
+        self.lbl_zip.setText(txt)
+        self.btn_zip_open.setEnabled(True)
+        self.report.add_zip()
+
     # ================= ちがい早わかり =================
     DIFF = [
         ("スタートボタン・スタートメニュー", "左下の「アプリを表示」（点が9つのボタン）か、キーボードの Windowsキー（Super キー）"),
@@ -740,15 +1154,17 @@ class MainWindow(QMainWindow):
             self.report_refresh()
 
     def _enable_source_tabs(self, on: bool):
-        for i in range(4):
-            self.tabs.setTabEnabled(i, on)
+        for w in self.source_pages:
+            self.tabs.setTabEnabled(self.tabs.stack.indexOf(w), on)
 
     def _on_tab(self, i: int):
         w = self.tabs.widget(i)
-        if w is self.tabs.widget(6):
+        if w is self.page_report:
             self.report_refresh()
-        elif w is self.tabs.widget(5):
+        elif w is self.page_after:
             self._fill_after()
+        elif w is self.page_mail and self.current()[0]:
+            self._mail_update_buttons()
 
     # ================= 共通 =================
     def _start(self, w: Worker):
@@ -788,6 +1204,10 @@ def main():
             test_root = sys.argv[i + 1]
     win = MainWindow(test_root)
     win.show()
+    if "--unzip" in sys.argv:
+        i = sys.argv.index("--unzip")
+        if i + 1 < len(sys.argv):
+            win.zip_load(Path(sys.argv[i + 1]))
     sys.exit(app.exec())
 
 

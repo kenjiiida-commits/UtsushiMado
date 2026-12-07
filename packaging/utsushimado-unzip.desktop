@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=UtsushiMado ZIP (no garbled names)
+Name[ja]=うつし窓で解凍（文字化けしない）
+Comment=Extract ZIP files made on Windows with correct Japanese file names
+Comment[ja]=Windowsで作ったZIPを、日本語のファイル名のまま解凍します
+Exec=utsushimado --unzip %f
+Icon=utsushimado
+Terminal=false
+NoDisplay=true
+MimeType=application/zip;application/x-zip-compressed;
+Categories=Utility;

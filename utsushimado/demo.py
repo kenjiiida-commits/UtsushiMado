@@ -7,6 +7,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import zipfile
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
@@ -24,6 +25,24 @@ def _wallpaper(path: Path, w=1280, h=720) -> None:
     p.fillRect(0, 0, w, h, g)
     p.end()
     img.save(str(path), "JPG")
+
+
+class _SJIS(zipfile.ZipInfo):
+    """Windows のように、ファイル名を Shift_JIS で書く。"""
+
+    def _encodeFilenameFlags(self):
+        self.flag_bits &= ~0x800
+        return self.filename.encode("cp932"), self.flag_bits
+
+
+def make_sample_zip(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(_SJIS("会議資料/"), "")
+        z.writestr(_SJIS("会議資料/議事録①.txt"), "お試しのファイルです。\n".encode("cp932"))
+        z.writestr(_SJIS("会議資料/見積書（案）.csv"), "品名,金額\nノート,500\n".encode("cp932"))
+        z.writestr(_SJIS("写真/旅行の海.txt"), "写真のかわり\n".encode("cp932"))
+    return path
 
 
 def make_fake_windows() -> Path:
@@ -70,6 +89,19 @@ def make_fake_windows() -> Path:
     """)
     con.commit()
     con.close()
+
+    # Thunderbird
+    tb = u / "AppData/Roaming/Thunderbird"
+    prof = tb / "Profiles/x1y2z3.default-release"
+    (prof / "Mail/pop.example.jp").mkdir(parents=True)
+    (tb / "profiles.ini").write_text("[Profile0]\nName=default-release\nIsRelative=1\n"
+                                     "Path=Profiles/x1y2z3.default-release\nDefault=1\n\n"
+                                     "[General]\nStartWithLastProfile=1\nVersion=2\n", encoding="utf-8")
+    (prof / "prefs.js").write_text('user_pref("mail.identity.id1.fullName", "たろう");\n', encoding="utf-8")
+    (prof / "Mail/pop.example.jp/Inbox").write_text("From taro@example.jp\nSubject: test\n\nお試し\n",
+                                                    encoding="utf-8")
+    (prof / "abook.sqlite").write_bytes(b"x" * 4096)
+    make_sample_zip(u / "Downloads" / "Windowsで作ったZIP.zip")
 
     for d in ["Program Files/Microsoft Office", "Program Files (x86)/Microsoft/Edge", "Program Files/VideoLAN/VLC",
               "Program Files/7-Zip", "Program Files (x86)/Steam", "ProgramData/Microsoft/Windows/Start Menu/Programs"]:

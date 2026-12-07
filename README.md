@@ -7,14 +7,17 @@ Windows 10 のサポートが終わって Ubuntu に乗り換えた人のため�
 Windowsでコピーしておいた自分のフォルダを見つけて、**読むだけ**で開き、大事なものを Ubuntu へ移します。
 元のファイルは変えません。
 
-## できること（v0.2.0）
+## できること（v0.3.0）
 
 | タブ | 内容 |
 |---|---|
 | 📁 ファイル | ドキュメント・ピクチャ・ミュージック・ビデオ・デスクトップ・ダウンロードを、Ubuntu の同じ役割のフォルダへコピー。OneDrive の中のフォルダも探します。途中でやめても続きからコピーできます |
+| 📝 Windowsでの準備 | 引越しの前に Windows でやっておくこと（OneDrive・高速スタートアップ・USBへのコピーなど）。保存して Windows で開けます |
 | 🔖 ブックマーク | Chrome・Edge・Firefox（Brave・Vivaldi も）のブックマークを 1 つの HTML にまとめて書き出し。どのブラウザでも取り込めます |
+| ✉ メール | Windows の Thunderbird をメール・アドレス帳ごと Ubuntu へ。Outlook の .pst は変換して Thunderbird に入れます |
 | 🖼 壁紙 | Windows で使っていた壁紙をそのまま Ubuntu の壁紙に |
 | 🧰 ソフトの代わり | Windows に入っていたソフトを調べ、Ubuntu で使える代わりを案内。ボタン 1 つでインストール |
+| 🗜 ZIP解凍 | Windows で作った ZIP を、日本語のファイル名を文字化けさせずに解凍（パスワード付きも可）。ZIP を右クリック →「別のアプリで開く」→「うつし窓で解凍」でも使えます |
 | 🔁 ちがい早わかり | 「スタートメニューは？」「タスクマネージャーは？」など、使い始めの日に困ることを一覧で |
 | 🪟 引越しのあとに | 日本語入力・Wi-Fi・ソフト探しなど、引越し後に役立つ「窓シリーズ」を案内 |
 | ✅ レポート | 何をどれだけ移したか、残りのやることをチェック表に。HTML で保存できます |
@@ -26,7 +29,7 @@ USBメモリにコピーし、Ubuntuにつないで「Windows・USBを探す」�
 
 ## インストール
 
-[Releases](https://github.com/kenjiiida-commits/UtsushiMado/releases) から `utsushimado_0.2.0_all.deb` をダウンロードして、ダブルクリックで入れてください。
+[Releases](https://github.com/kenjiiida-commits/UtsushiMado/releases) から `utsushimado_0.3.0_all.deb` をダウンロードして、ダブルクリックで入れてください。
 
 対応：Ubuntu 24.04 以降
 

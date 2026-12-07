@@ -54,6 +54,16 @@ class Report:
         self.data["wallpaper"] = {"applied": applied, "path": path, "when": self._now()}
         self.save()
 
+    def add_mail(self, what: str) -> None:
+        lst = self.data.setdefault("mail", [])
+        if what not in lst:
+            lst.append(what)
+        self.save()
+
+    def add_zip(self) -> None:
+        self.data["zip"] = self.data.get("zip", 0) + 1
+        self.save()
+
     def add_software(self, name: str) -> None:
         lst = self.data.setdefault("software", [])
         if name not in lst:
@@ -88,6 +98,12 @@ class Report:
                     f"{b['count']:,} 件 → {b['path']}" if b else "「ブックマーク」タブで書き出してください"))
         out.append(("c:import", bool(checks.get("c:import")), "ブックマークをブラウザに取り込む",
                     "書き出したファイルを Firefox や Chrome で「インポート」したらチェック"))
+        m = d.get("mail")
+        if m:
+            out.append(("mail", True, "メールを移す", "移したもの：" + "、".join(m)))
+        else:
+            out.append(("c:mail", bool(checks.get("c:mail")), "メールを確かめる",
+                        "「メール」タブで移すか、Gmail など Web メールならブラウザで開けたらチェック"))
         w = d.get("wallpaper")
         out.append(("wallpaper", bool(w), "壁紙を移す",
                     ("Ubuntuの壁紙にしました" if w.get("applied") else "コピーしました") + f"：{w['path']}"

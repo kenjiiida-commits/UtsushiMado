@@ -17,6 +17,7 @@ exec python3 -m utsushimado "$@"
 SH
 chmod 755 "$PKG/usr/bin/utsushimado"
 cp packaging/utsushimado.desktop "$PKG/usr/share/applications/"
+cp packaging/utsushimado-unzip.desktop "$PKG/usr/share/applications/"
 cp utsushimado/utsushimado.svg "$PKG/usr/share/icons/hicolor/scalable/apps/"
 cp LICENSE "$PKG/usr/share/doc/utsushimado/copyright"
 cat > "$PKG/DEBIAN/control" <<CTRL
@@ -26,6 +27,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10), python3-pyside6.qtwidgets, python3-pyside6.qtgui, python3-pyside6.qtcore, udisks2, pkexec | policykit-1, xdg-user-dirs
+Suggests: pst-utils, thunderbird
 Maintainer: Kenji Iida <kenjiiida-commits@users.noreply.github.com>
 Homepage: https://github.com/kenjiiida-commits/UtsushiMado
 Description: Windows to Ubuntu migration assistant (UtsushiMado)
@@ -39,6 +41,9 @@ Description: Windows to Ubuntu migration assistant (UtsushiMado)
   - suggests and installs Ubuntu alternatives for your Windows software
   - explains Windows vs Ubuntu differences for the first day
   - keeps a migration checklist report (HTML)
+  - moves Thunderbird mail and converts Outlook .pst files
+  - extracts Windows ZIP files without garbled Japanese file names
+  - shows a checklist of things to do on Windows before moving
  A demo mode lets you try everything without Windows.
  Nothing on the Windows side is changed.
 CTRL
